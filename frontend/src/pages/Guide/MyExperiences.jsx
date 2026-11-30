@@ -3,37 +3,62 @@ import { useNavigate } from "react-router-dom";
 import Navbar from "../../components/Navbar";
 import api from "../../services/api";
 
+// Resolve uploaded image paths against the backend server
+const getImageUrl = (imagePath) => {
+    if (!imagePath) {
+        return null;
+    }
+
+    // Existing externally hosted images
+    if (
+        imagePath.startsWith("http://") ||
+        imagePath.startsWith("https://")
+    ) {
+        return imagePath;
+    }
+
+    // Images uploaded to the LocalXplore backend
+    const backendUrl =
+        import.meta.env.VITE_BACKEND_URL ||
+        "http://localhost:5000";
+
+    return `${backendUrl.replace(/\/$/, "")}/${imagePath.replace(/^\//, "")}`;
+};
+
 function MyExperiences() {
     const navigate = useNavigate();
 
-    // Store experiences received from the backend
+    // Store listings received from the backend
     const [experiences, setExperiences] = useState([]);
 
     // Track loading and error states
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
 
-    // Fetch experiences when the page opens
+    // Track which listing is being deleted
+    const [deletingId, setDeletingId] = useState(null);
+
+    // Fetch listings when the page opens
     useEffect(() => {
         const fetchMyExperiences = async () => {
             try {
                 const token = localStorage.getItem("token");
 
-                // Request experiences belonging to the logged-in guide
+                // Fetch listings belonging to the logged-in guide
                 const response = await api.get("/experiences/my", {
                     headers: {
                         Authorization: `Bearer ${token}`,
                     },
                 });
 
-                // Save the experiences in React state
                 setExperiences(response.data.experiences || []);
+                setError("");
             } catch (err) {
-                console.error("Fetch My Experiences Error:", err);
+                console.error("Fetch My Listings Error:", err);
 
                 setError(
                     err.response?.data?.message ||
-                    "Failed to load your experiences."
+                    "Failed to load your listings."
                 );
             } finally {
                 setLoading(false);
@@ -43,12 +68,10 @@ function MyExperiences() {
         fetchMyExperiences();
     }, []);
 
-
-    // Deactivate an experience created by the logged-in guide
+    // Deactivate a listing created by the logged-in guide
     const handleDeactivate = async (experienceId) => {
-        // Ask for confirmation before deactivating
         const confirmed = window.confirm(
-            "Are you sure you want to deactivate this experience?"
+            "Are you sure you want to deactivate this listing?"
         );
 
         if (!confirmed) {
@@ -56,10 +79,9 @@ function MyExperiences() {
         }
 
         try {
-            // Retrieve JWT token
             const token = localStorage.getItem("token");
 
-            // Call the existing backend API
+            // Call existing deactivate API
             await api.patch(
                 `/experiences/${experienceId}/deactivate`,
                 {},
@@ -70,7 +92,7 @@ function MyExperiences() {
                 }
             );
 
-            // Update the experience status on the page
+            // Update listing status locally
             setExperiences((previousExperiences) =>
                 previousExperiences.map((experience) =>
                     experience.id === experienceId
@@ -79,20 +101,66 @@ function MyExperiences() {
                 )
             );
 
-            // Clear any previous error
             setError("");
 
-            alert("Experience deactivated successfully!");
+            alert("Listing deactivated successfully!");
         } catch (err) {
-            console.error("Deactivate Experience Error:", err);
+            console.error("Deactivate Listing Error:", err);
 
             alert(
                 err.response?.data?.message ||
-                "Failed to deactivate experience."
+                "Failed to deactivate listing."
             );
         }
     };
-    // Return a different badge style for each approval status
+
+    // Delete a listing created by the logged-in guide
+    const handleDelete = async (experienceId) => {
+        const confirmed = window.confirm(
+            "Are you sure you want to permanently delete this listing? This action cannot be undone."
+        );
+
+        if (!confirmed) {
+            return;
+        }
+
+        try {
+            // Disable the Delete button while processing
+            setDeletingId(experienceId);
+
+            const token = localStorage.getItem("token");
+
+            // Call backend DELETE API
+            await api.delete(`/experiences/${experienceId}`, {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+            });
+
+            // Remove listing from the displayed list
+            setExperiences((previousExperiences) =>
+                previousExperiences.filter(
+                    (experience) => experience.id !== experienceId
+                )
+            );
+
+            setError("");
+
+            alert("Listing deleted successfully!");
+        } catch (err) {
+            console.error("Delete Listing Error:", err);
+
+            // Backend may reject deletion if bookings/reviews exist
+            alert(
+                err.response?.data?.message ||
+                "Failed to delete listing. Please try again."
+            );
+        } finally {
+            setDeletingId(null);
+        }
+    };
+
+    // Return a badge style based on listing status
     const getStatusStyle = (status) => {
         switch (status) {
             case "pending":
@@ -119,29 +187,31 @@ function MyExperiences() {
             <div className="min-h-screen bg-gray-50 px-6 py-12">
                 <div className="max-w-6xl mx-auto">
 
-                    {/* Page heading */}
+                    {/* Page Heading */}
                     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-8">
                         <div>
                             <h1 className="text-3xl font-bold text-green-800">
-                                My Experiences
+                                My Listings
                             </h1>
 
                             <p className="text-gray-600 mt-2">
-                                View and manage the experiences you have submitted.
+                                View and manage the tours and activities you have submitted.
                             </p>
                         </div>
 
-                        {/* Create Experience button */}
+                        {/* Create Listing Button */}
                         <button
+                            type="button"
                             onClick={() => navigate("/guide/create-experience")}
                             className="bg-green-700 text-white px-5 py-3 rounded-lg hover:bg-green-800 transition"
                         >
-                            + Create Experience
+                            + Create Listing
                         </button>
                     </div>
 
                     {/* Back to Dashboard */}
                     <button
+                        type="button"
                         onClick={() => navigate("/guide/dashboard")}
                         className="text-green-700 font-medium mb-8 hover:underline"
                     >
@@ -151,39 +221,40 @@ function MyExperiences() {
                     {/* Loading */}
                     {loading && (
                         <p className="text-gray-600">
-                            Loading your experiences...
+                            Loading your listings...
                         </p>
                     )}
 
                     {/* Error */}
                     {!loading && error && (
-                        <div className="bg-red-50 text-red-700 border border-red-200 p-4 rounded-lg">
+                        <div className="bg-red-50 text-red-700 border border-red-200 p-4 rounded-lg mb-6">
                             {error}
                         </div>
                     )}
 
-                    {/* No experiences */}
+                    {/* No Listings */}
                     {!loading && !error && experiences.length === 0 && (
                         <div className="bg-white rounded-xl p-10 text-center shadow-sm">
                             <h2 className="text-xl font-semibold text-gray-800">
-                                No Experiences Yet
+                                No Listings Yet
                             </h2>
 
                             <p className="text-gray-600 mt-3">
-                                You haven't submitted any experiences yet.
+                                You haven't submitted any listings yet.
                             </p>
 
                             <button
+                                type="button"
                                 onClick={() => navigate("/guide/create-experience")}
                                 className="mt-6 bg-green-700 text-white px-6 py-3 rounded-lg hover:bg-green-800"
                             >
-                                Create Your First Experience
+                                Create Your First Listing
                             </button>
                         </div>
                     )}
 
-                    {/* Experiences Grid */}
-                    {!loading && !error && experiences.length > 0 && (
+                    {/* Listings Grid */}
+                    {!loading && experiences.length > 0 && (
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
 
                             {experiences.map((experience) => (
@@ -192,30 +263,38 @@ function MyExperiences() {
                                     className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition"
                                 >
 
-                                    {/* Experience Image */}
+                                    {/* Listing Image */}
                                     {experience.image ? (
                                         <img
-                                            src={experience.image}
+                                            src={getImageUrl(experience.image)}
                                             alt={experience.title}
                                             className="w-full h-48 object-cover"
+                                            onError={(e) => {
+                                                console.error(
+                                                    "Failed to load listing image:",
+                                                    e.currentTarget.src
+                                                );
+
+                                                e.currentTarget.style.display = "none";
+                                            }}
                                         />
                                     ) : (
                                         <div className="w-full h-48 bg-green-50 flex items-center justify-center">
                                             <span className="text-green-700 font-medium">
-                                                LocalXplore Experience
+                                                LocalXplore Listing
                                             </span>
                                         </div>
                                     )}
 
-                                    {/* Experience Information */}
+                                    {/* Listing Information */}
                                     <div className="p-5">
 
+                                        {/* Category and Status */}
                                         <div className="flex justify-between items-start gap-3 mb-3">
                                             <span className="text-sm text-gray-500">
                                                 {experience.category}
                                             </span>
 
-                                            {/* Approval Status */}
                                             <span
                                                 className={`px-3 py-1 rounded-full text-xs font-semibold capitalize ${getStatusStyle(
                                                     experience.status
@@ -225,45 +304,75 @@ function MyExperiences() {
                                             </span>
                                         </div>
 
+                                        {/* Listing Title */}
                                         <h2 className="text-xl font-semibold text-gray-800 mb-2">
                                             {experience.title}
                                         </h2>
 
+                                        {/* Location */}
                                         <p className="text-gray-600 mb-2">
                                             📍 {experience.location}, {experience.city}
                                         </p>
 
+                                        {/* Duration */}
                                         {experience.duration && (
                                             <p className="text-gray-600 mb-2">
                                                 ⏱ {experience.duration}
                                             </p>
                                         )}
 
+                                        {/* Price */}
                                         <p className="text-green-700 font-bold text-lg mt-4">
-                                            ₹{Number(experience.price).toLocaleString("en-IN")}
+                                            ₹
+                                            {Number(experience.price).toLocaleString(
+                                                "en-IN"
+                                            )}
                                         </p>
-                                        {/* Edit Experience Button */}
+
+                                        {/* Edit Listing Button */}
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                navigate(`/guide/edit-experience/${experience.id}`)
+                                                navigate(
+                                                    `/guide/edit-experience/${experience.id}`
+                                                )
                                             }
                                             className="mt-4 w-full bg-green-700 text-white py-2.5 rounded-lg font-medium hover:bg-green-800 transition"
                                         >
-                                            Edit Experience
+                                            Edit Listing
                                         </button>
-                                        {/* Deactivate Experience Button */}
-                                        {["pending", "active"].includes(experience.status) && (
-                                            <button
-                                                type="button"
-                                                onClick={() => handleDeactivate(experience.id)}
-                                                className="mt-3 w-full bg-red-600 text-white py-2.5 rounded-lg font-medium hover:bg-red-700 transition"
-                                            >
-                                                Deactivate Experience
-                                            </button>
-                                        )}
 
-                                        {/* Approval information */}
+                                        {/* Deactivate Listing Button */}
+                                        {["pending", "active"].includes(
+                                            experience.status
+                                        ) && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleDeactivate(experience.id)
+                                                    }
+                                                    disabled={deletingId === experience.id}
+                                                    className="mt-3 w-full bg-yellow-600 text-white py-2.5 rounded-lg font-medium hover:bg-yellow-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                                                >
+                                                    Deactivate Listing
+                                                </button>
+                                            )}
+
+                                        {/* Delete Listing Button */}
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                handleDelete(experience.id)
+                                            }
+                                            disabled={deletingId !== null}
+                                            className="mt-3 w-full bg-red-600 text-white py-2.5 rounded-lg font-medium hover:bg-red-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
+                                        >
+                                            {deletingId === experience.id
+                                                ? "Deleting..."
+                                                : "Delete Listing"}
+                                        </button>
+
+                                        {/* Approval Information */}
                                         {experience.status === "pending" && (
                                             <p className="text-sm text-yellow-700 mt-3">
                                                 Awaiting admin approval.
@@ -272,7 +381,7 @@ function MyExperiences() {
 
                                         {experience.status === "rejected" && (
                                             <p className="text-sm text-red-700 mt-3">
-                                                This experience was not approved.
+                                                This listing was not approved.
                                             </p>
                                         )}
 

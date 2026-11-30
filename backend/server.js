@@ -1,3 +1,6 @@
+const path = require("path");
+const fs = require("fs");
+
 const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
@@ -21,6 +24,20 @@ const profileRoutes = require("./routes/profileRoutes");
 // Import itinerary routes
 const itineraryRoutes = require("./routes/itineraryRoutes");
 const app = express();
+
+// Directory for uploaded listing photos
+const uploadsDirectory = path.join(__dirname, "uploads");
+
+// Create uploads folder if it does not exist
+if (!fs.existsSync(uploadsDirectory)) {
+    fs.mkdirSync(uploadsDirectory, { recursive: true });
+}
+
+// Make uploaded images accessible to the frontend
+app.use(
+    "/uploads",
+    express.static(uploadsDirectory)
+);
 
 app.use(cors());
 

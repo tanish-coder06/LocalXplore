@@ -1,3 +1,5 @@
+
+const upload = require("../middleware/uploadMiddleware");
 // Import Express
 const express = require("express");
 
@@ -10,6 +12,7 @@ const {
     getMyExperiences,
     updateExperience,
     deactivateExperience,
+    deleteExperience,
     getActiveExperiences,
     getActiveExperienceById
 } = require("../controllers/experienceController");
@@ -26,6 +29,7 @@ router.post(
     "/",
     verifyToken,
     authorizeRoles("guide"),
+    upload.array("photos", 5),
     createExperience
 );
 // GET /api/experiences/my
@@ -39,10 +43,11 @@ router.get(
 // PUT /api/experiences/:id
 // Only authenticated guides can update their own experiences
 router.put(
-    "/:id",
-    verifyToken,
-    authorizeRoles("guide"),
-    updateExperience
+  "/:id",
+  verifyToken,
+  authorizeRoles("guide"),
+  upload.array("photos", 5),
+  updateExperience
 );
 // PATCH /api/experiences/:id/deactivate
 // Only authenticated guides can deactivate their own experiences
@@ -51,6 +56,14 @@ router.patch(
     verifyToken,
     authorizeRoles("guide"),
     deactivateExperience
+);
+// DELETE /api/experiences/:id
+// Only authenticated guides can delete their own listings
+router.delete(
+    "/:id",
+    verifyToken,
+    authorizeRoles("guide"),
+    deleteExperience
 );
 // Public route — display approved experiences
 router.get("/active", getActiveExperiences);
